@@ -1,11 +1,16 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
+import { useClientSelection } from '../../context/ClientSelectionContext';
 import Icon from '../Common/Icon';
 import { doc, deleteDoc } from 'firebase/firestore';
-import { db } from '../../firebase';
+import { httpsCallable } from 'firebase/functions';
+import { db, functions } from '../../firebase';
 
 const NotificationPanel = ({ navigate, setClientCenterFolder }) => {
     const { notifications, loadingNotifications, user } = useAuth();
+    const { targetUserId } = useClientSelection();
+    const [checkingAlerts, setCheckingAlerts] = useState(false);
+    const [checkFeedback, setCheckFeedback] = useState(null);
 
     const handleNotificationClick = async (notif) => {
         if (!user) return;
@@ -17,12 +22,36 @@ const NotificationPanel = ({ navigate, setClientCenterFolder }) => {
                 if (navigate) navigate('reports');
             } else if (notif.title?.includes('Cheque')) {
                 if (navigate) navigate('gestion/cheques');
+            } else if (notif.title?.includes('Microcrédito') || notif.title?.includes('Mora')) {
+                if (navigate) navigate('microcredits');
             } else if (notif.title === "Nuevo Documento del Contador" || notif.type === "info") {
                 if (setClientCenterFolder) setClientCenterFolder('documentos_del_contador');
                 if (navigate) navigate('client-center');
             }
         } catch (error) {
             console.error("Error al procesar la notificación:", error);
+        }
+    };
+
+    const handleCheckAlertsNow = async () => {
+        if (!user || checkingAlerts) return;
+        setCheckingAlerts(true);
+        setCheckFeedback(null);
+        try {
+            const runAlertsFn = httpsCallable(functions, 'runFinancialAlertsNow');
+            const res = await runAlertsFn({ targetUserId: targetUserId || user.uid });
+            const count = Number(res?.data?.alertsCount || 0);
+            setCheckFeedback(
+                count > 0
+                    ? `Se detectaron ${count} alerta(s) financiera(s) activa(s).`
+                    : 'Sin vencimientos urgentes de cheques ni cuotas en mora.'
+            );
+        } catch (err) {
+            console.error('Error verificando alertas financieras:', err);
+            setCheckFeedback('No se pudieron actualizar las alertas en este momento.');
+        } finally {
+            setCheckingAlerts(false);
+            setTimeout(() => setCheckFeedback(null), 4000);
         }
     };
 
@@ -56,7 +85,7 @@ const NotificationPanel = ({ navigate, setClientCenterFolder }) => {
     return (
         <div id="notification-panel" className="w-full bg-white p-6 sm:p-8 rounded-[32px] shadow-sm border border-slate-100 flex flex-col justify-between">
             <div>
-                <div className="flex items-center justify-between gap-2 mb-5">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
                     <h3 className="text-lg sm:text-xl font-black text-slate-800 tracking-tight flex items-center">
                         <Icon name="Bell" className="w-5 h-5 mr-2.5 text-blue-600"/>
                         Notificaciones
@@ -66,16 +95,34 @@ const NotificationPanel = ({ navigate, setClientCenterFolder }) => {
                             </span>
                         )}
                     </h3>
-                    {notifications.length > 0 && (
+                    <div className="flex items-center gap-3">
                         <button
                             type="button"
-                            onClick={handleClearAll}
-                            className="text-[11px] font-bold text-blue-600 hover:text-blue-800 hover:underline cursor-pointer"
+                            onClick={handleCheckAlertsNow}
+                            disabled={checkingAlerts}
+                            className="inline-flex items-center gap-1 text-[11px] font-bold text-slate-600 hover:text-blue-700 bg-slate-100 hover:bg-blue-50 px-2.5 py-1 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                            title="Revisar vencimientos de cheques y cuotas de microcréditos ahora"
                         >
-                            Marcar todas leídas
+                            <Icon name="RefreshCw" className={`w-3 h-3 ${checkingAlerts ? 'animate-spin' : ''}`} />
+                            {checkingAlerts ? 'Revisando...' : 'Verificar alertas'}
                         </button>
-                    )}
+                        {notifications.length > 0 && (
+                            <button
+                                type="button"
+                                onClick={handleClearAll}
+                                className="text-[11px] font-bold text-blue-600 hover:text-blue-800 hover:underline cursor-pointer"
+                            >
+                                Marcar todas leídas
+                            </button>
+                        )}
+                    </div>
                 </div>
+
+                {checkFeedback && (
+                    <div className="mb-3 px-3 py-2 rounded-xl bg-blue-50 border border-blue-100 text-[11px] font-bold text-blue-700">
+                        {checkFeedback}
+                    </div>
+                )}
 
                 {loadingNotifications ? (
                     <div className="space-y-4 animate-pulse">
@@ -105,7 +152,7 @@ const NotificationPanel = ({ navigate, setClientCenterFolder }) => {
                             <div className="text-center py-8 px-4 bg-slate-50/70 rounded-2xl border border-dashed border-slate-200">
                                 <Icon name="CheckCircle" className="w-10 h-10 text-emerald-400 mx-auto mb-2"/>
                                 <p className="text-slate-700 font-bold text-sm">Todo al día</p>
-                                <p className="text-slate-400 text-xs mt-1 mb-4">No tienes notificaciones ni alertas pendientes.</p>
+                                <p className="text-slate-400 text-xs mt-1 mb-4">El motor diario revisa tus cheques y cuotas cada mañana a las 08:30.</p>
                                 {navigate && (
                                     <button
                                         type="button"

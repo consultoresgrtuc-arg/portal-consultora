@@ -74,10 +74,20 @@ import {
   Upload,
   FileSpreadsheet,
   HelpCircle,
-  Eye
+  Eye,
+  Bell,
+  Mail,
+  ExternalLink,
+  Smartphone,
+  Zap
 } from 'lucide-react';
 
 const Icons = {
+  Bell,
+  Mail,
+  ExternalLink,
+  Smartphone,
+  Zap,
   Settings,
   Link,
   Link2,

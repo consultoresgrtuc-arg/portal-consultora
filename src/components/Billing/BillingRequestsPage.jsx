@@ -2584,10 +2584,10 @@ const BillingRequestsPage = ({ navigate }) => {
                     )}
                     <button 
                         onClick={() => setShowWhatsAppModal(true)} 
-                        className="bg-emerald-600 text-white px-5 py-3 rounded-2xl hover:bg-emerald-700 flex items-center font-bold shadow-lg shadow-emerald-100 transition-all transform active:scale-95 text-sm"
-                        title="Conectar línea de WhatsApp o configurar Webhook"
+                        className="bg-emerald-600 text-white px-5 py-3 rounded-2xl hover:bg-emerald-700 flex items-center font-bold shadow-lg shadow-emerald-100 transition-all transform active:scale-95 text-sm cursor-pointer"
+                        title="Conectar WhatsApp o Ingesta Automática desde Gmail ($0)"
                     >
-                        <Icon name="MessageCircle" className="w-5 h-5 mr-2"/> WhatsApp
+                        <Icon name="Zap" className="w-5 h-5 mr-2"/> Automatizaciones
                     </button>
                     <button 
                         onClick={() => setShowModal(true)} 
@@ -3586,10 +3586,15 @@ const BillingRequestsPage = ({ navigate }) => {
                                                     </div>
                                                 ) : (
                                                     <div className="flex flex-wrap items-center gap-1.5">
-                                                        {/* Badge de Origen WhatsApp */}
+                                                        {/* Badge de Origen WhatsApp / Email */}
                                                         {req.source === 'whatsapp' && (
                                                             <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 rounded-full text-[9px] font-black uppercase tracking-wider flex items-center gap-1">
                                                                 <Icon name="MessageCircle" size={10} /> WA
+                                                            </span>
+                                                        )}
+                                                        {req.source === 'email' && (
+                                                            <span className="px-2 py-0.5 bg-indigo-100 text-indigo-800 rounded-full text-[9px] font-black uppercase tracking-wider flex items-center gap-1" title={req.senderEmail || 'Recibido por Email'}>
+                                                                <Icon name="Mail" size={10} /> EMAIL
                                                             </span>
                                                         )}
                                                         {/* Badge de Clasificación Contable */}

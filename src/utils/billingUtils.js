@@ -3,6 +3,7 @@
  */
 
 export const WEBHOOK_URL = "https://us-central1-gyrconsultores-82422.cloudfunctions.net/whatsappWebhook";
+export const EMAIL_INGEST_WEBHOOK_URL = "https://us-central1-gyrconsultores-82422.cloudfunctions.net/emailIngestWebhook";
 
 export const MONTHS = [
     { value: 'todos', label: 'Todos los Meses' },
