@@ -27,9 +27,14 @@ dist-ssr
 seed_*.js
 seed_emulator_admin.js
 create_admin_user.js
+create_test_users.js
 test_*.js
+take_*screenshot.js
+test_*.png
 
 # Environment files
+.env
+.env.*
 .env.local
 .env*.local
 

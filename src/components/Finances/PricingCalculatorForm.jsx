@@ -296,7 +296,7 @@ const PricingCalculatorForm = ({ dollarRates = [], targetUserId, onScheduleInCas
         csvContent += `Precio Final con IVA Incluido,${result.precio_venta_sugerido.toFixed(2)},${getVal(result.precio_venta_sugerido)},-,100.00%\r\n`;
         csvContent += `Precio de Equilibrio Final (Ganancia $0),${result.precio_equilibrio_final.toFixed(2)},${getVal(result.precio_equilibrio_final)},-,-\r\n`;
         csvContent += `ROI s/Costo Invertido,${(result.roi_sobre_costo * 100).toFixed(2)}%,-,-,-\r\n`;
-        csvContent += `Recargo Comercial Neto (Markup),+${(result.markup_neto * 100).toFixed(2)}%,-,-,-\r\n`;
+        csvContent += `Recargo Comercial Neto (Markup),${(result.markup_neto * 100).toFixed(2)}%,-,-,-\r\n`;
         csvContent += `Descuento Máximo de Equilibrio,${(result.descuento_maximo_equilibrio * 100).toFixed(2)}%,-,-,-\r\n`;
 
         if (descuentoActivo && result.simulacion_descuento) {
@@ -309,8 +309,12 @@ const PricingCalculatorForm = ({ dollarRates = [], targetUserId, onScheduleInCas
             csvContent += `Nuevo ROI s/Costo,${(result.simulacion_descuento.nuevo_roi_sobre_costo * 100).toFixed(2)}%,-,-,-\r\n`;
         }
 
+        const safeSimName = String(nombreSimulacion || 'sugerido')
+            .trim()
+            .replace(/[^a-zA-Z0-9_-]/g, '_')
+            .slice(0, 60) || 'sugerido';
         const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-        saveAs(blob, `estructura_costos_precio_${nombreSimulacion || 'sugerido'}_${Date.now()}.csv`);
+        saveAs(blob, `estructura_costos_precio_${safeSimName}_${Date.now()}.csv`);
     };
 
     // Configuración del gráfico Doughnut con paleta ejecutiva (100% sobre Precio de Venta sin IVA; el IVA es pasamanos fiscal)

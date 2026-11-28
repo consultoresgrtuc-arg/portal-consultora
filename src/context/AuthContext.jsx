@@ -57,9 +57,13 @@ export const AuthProvider = ({ children }) => {
                     const hasAdminClaim = Boolean(tokenResult?.claims?.isAdmin);
                     // En desarrollo local con emulador se permite exclusivamente el usuario configurado en entorno local
                     const localAdminEmail = import.meta.env.VITE_EMULATOR_ADMIN_EMAIL?.toLowerCase();
+                    const isLocalHostEnv = typeof window !== 'undefined' && (
+                        window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
+                    );
                     const isLocalEmulatorAdmin = Boolean(
                         import.meta.env.DEV &&
                         import.meta.env.VITE_USE_EMULATOR === 'true' &&
+                        isLocalHostEnv &&
                         localAdminEmail &&
                         firebaseUser.email?.toLowerCase() === localAdminEmail
                     );
@@ -103,15 +107,18 @@ export const AuthProvider = ({ children }) => {
                             }
                         } else {
                             // Perfil inicial seguro: nunca se auto-asigna isAdmin en producción salvo claim verificado
+                            const initPhoneDigits = String(firebaseUser.phoneNumber || '').replace(/\D/g, '');
                             const newUserProfile = {
                                 uid: firebaseUser.uid,
                                 id: firebaseUser.uid,
                                 email: firebaseUser.email,
                                 nombre: firebaseUser.displayName || (isLocalEmulatorAdmin ? 'Admin Consultora' : ''),
                                 cuit: '',
+                                cuitClean: '',
                                 actividad: '',
                                 categoriaTributaria: 'Monotributo',
                                 telefono: firebaseUser.phoneNumber || '',
+                                phoneTail8: initPhoneDigits.length >= 8 ? initPhoneDigits.slice(-8) : '',
                                 isAdmin: isVerifiedAdmin,
                                 servicioFacturacion: true,
                                 permisos: {

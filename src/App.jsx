@@ -1,9 +1,9 @@
-import React, { useState, useEffect, Suspense, lazy } from 'react';
+import React, { useState, useEffect, useCallback, Suspense, lazy } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ClientSelectionProvider } from './context/ClientSelectionContext';
 import AppLayout from './components/Layout/AppLayout';
-import DashboardPage from './components/Dashboard/DashboardPage';
 
+const DashboardPage = lazy(() => import('./components/Dashboard/DashboardPage'));
 const MicrocreditsPanel = lazy(() => import('./components/Microcredits/MicrocreditsPanel'));
 const OperationsPage = lazy(() => import('./components/Operations/OperationsPage'));
 const FinancesPage = lazy(() => import('./components/Finances/FinancesPage'));
@@ -523,10 +523,66 @@ const LoginPage = () => {
     );
 };
 
+const VALID_STATIC_ROUTES = new Set([
+    'dashboard',
+    'billing',
+    'operations',
+    'gestion',
+    'gestion/terceros',
+    'gestion/deudores',
+    'gestion/proveedores',
+    'gestion/cheques',
+    'finances',
+    'reports',
+    'microcredits',
+    'client-center',
+    'profile',
+    'admin'
+]);
+
+const sanitizeRouteFromHash = (rawHash) => {
+    if (!rawHash || typeof rawHash !== 'string') return 'dashboard';
+    const cleaned = rawHash.replace(/^#\/?/, '').trim();
+    if (!cleaned || cleaned === 'privacidad') return 'dashboard';
+    if (VALID_STATIC_ROUTES.has(cleaned)) return cleaned;
+    if (
+        /^gestion\/deudores\/[a-zA-Z0-9_-]+$/.test(cleaned) ||
+        /^gestion\/proveedores\/[a-zA-Z0-9_-]+$/.test(cleaned) ||
+        /^admin\/manage\/[a-zA-Z0-9_-]+$/.test(cleaned)
+    ) {
+        return cleaned;
+    }
+    return 'dashboard';
+};
+
 const AppContent = () => {
     const { user, userData } = useAuth();
-    const [currentRoute, setCurrentRoute] = useState('dashboard');
+    const [currentRoute, setCurrentRoute] = useState(() =>
+        typeof window !== 'undefined' ? sanitizeRouteFromHash(window.location.hash) : 'dashboard'
+    );
     const [clientCenterFolder, setClientCenterFolder] = useState(null);
+
+    const navigate = useCallback((nextRoute) => {
+        const safeRoute = sanitizeRouteFromHash(nextRoute);
+        setCurrentRoute(safeRoute);
+        if (typeof window !== 'undefined') {
+            const targetHash = `#/${safeRoute}`;
+            if (window.location.hash !== targetHash) {
+                window.location.hash = targetHash;
+            }
+        }
+    }, []);
+
+    useEffect(() => {
+        if (!user || typeof window === 'undefined') return;
+        const onHashChange = () => {
+            if (window.location.hash === '#privacidad') return;
+            const next = sanitizeRouteFromHash(window.location.hash);
+            setCurrentRoute(prev => (prev === next ? prev : next));
+        };
+        window.addEventListener('hashchange', onHashChange);
+        return () => window.removeEventListener('hashchange', onHashChange);
+    }, [user]);
 
     if (!user) return <LoginPage />;
 
@@ -535,9 +591,9 @@ const AppContent = () => {
             case 'microcredits':
                 return <MicrocreditsPanel userData={userData} />;
             case 'dashboard':
-                return <DashboardPage navigate={setCurrentRoute} setClientCenterFolder={setClientCenterFolder} />;
+                return <DashboardPage navigate={navigate} setClientCenterFolder={setClientCenterFolder} />;
             case 'billing':
-                return <BillingRequestsPage navigate={setCurrentRoute} />;
+                return <BillingRequestsPage navigate={navigate} />;
             case 'operations':
                 return <OperationsPage />;
             case 'finances':
@@ -552,31 +608,31 @@ const AppContent = () => {
             case 'reports':
                 return <ReportsPage />;
             case 'gestion':
-                return <GestionPage navigate={setCurrentRoute} />;
+                return <GestionPage navigate={navigate} />;
             case 'gestion/terceros':
-                return <TercerosPage navigate={setCurrentRoute} />;
+                return <TercerosPage navigate={navigate} />;
             case 'gestion/deudores':
-                return <DeudoresPage navigate={setCurrentRoute} />;
+                return <DeudoresPage navigate={navigate} />;
             case 'gestion/proveedores':
-                return <ProveedoresPage navigate={setCurrentRoute} />;
+                return <ProveedoresPage navigate={navigate} />;
             case 'gestion/cheques':
-                return <ChequesPage navigate={setCurrentRoute} />;
+                return <ChequesPage navigate={navigate} />;
 
             case 'admin':
-                return <AdminPage navigate={setCurrentRoute} />;
+                return <AdminPage navigate={navigate} />;
             default:
                 if (currentRoute.startsWith('gestion/deudores/')) {
                     const id = currentRoute.split('/').pop();
-                    return <CuentaCorrienteClientePage terceroId={id} navigate={setCurrentRoute} />;
+                    return <CuentaCorrienteClientePage terceroId={id} navigate={navigate} />;
                 }
                 if (currentRoute.startsWith('gestion/proveedores/')) {
                     const id = currentRoute.split('/').pop();
-                    return <CuentaCorrienteProveedorPage terceroId={id} navigate={setCurrentRoute} />;
+                    return <CuentaCorrienteProveedorPage terceroId={id} navigate={navigate} />;
                 }
                 if (currentRoute.startsWith('admin/manage/')) {
 
                     const userId = currentRoute.split('/').pop();
-                    return <AdminClientManagementPage userId={userId} navigate={setCurrentRoute} />;
+                    return <AdminClientManagementPage userId={userId} navigate={navigate} />;
                 }
                 return (
                     <div className="bg-white p-8 rounded-3xl shadow-sm border border-gray-100 text-center">
@@ -588,7 +644,7 @@ const AppContent = () => {
     };
 
     return (
-        <AppLayout currentRoute={currentRoute} navigate={setCurrentRoute}>
+        <AppLayout currentRoute={currentRoute} navigate={navigate}>
             <Suspense fallback={
                 <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4">
                     <div className="w-10 h-10 border-4 border-blue-600 border-t-transparent rounded-full animate-spin"></div>

@@ -73,17 +73,14 @@ const ReportsPage = () => {
         return () => unsub();
     }, [effectiveUid]);
 
-    // Carga de billing_requests para análisis histórico enriquecido de medios de pago
+    // Carga de billing_requests acotada exclusivamente al usuario/cliente activo para análisis de medios de pago
     const [billingRequests, setBillingRequests] = useState([]);
     useEffect(() => {
-        let q;
-        if (userData?.isAdmin && !targetUserId) {
-            q = collection(db, 'billing_requests');
-        } else if (effectiveUid) {
-            q = query(collection(db, 'billing_requests'), where('userId', '==', effectiveUid));
+        if (!effectiveUid) {
+            setBillingRequests([]);
+            return;
         }
-
-        if (!q) return;
+        const q = query(collection(db, 'billing_requests'), where('userId', '==', effectiveUid));
 
         const unsub = onSnapshot(q, (snap) => {
             setBillingRequests(snap.docs.map(d => ({ id: d.id, ...d.data() })));
@@ -91,7 +88,7 @@ const ReportsPage = () => {
             console.warn("Aviso al cargar billing_requests para análisis de medios de pago:", err);
         });
         return () => unsub();
-    }, [userData?.isAdmin, targetUserId, effectiveUid]);
+    }, [effectiveUid]);
 
     const years = Array.from({ length: 10 }, (_, i) => currentYear - i);
     const formatCurrency = (value) => new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS' }).format(value || 0);

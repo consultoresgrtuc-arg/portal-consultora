@@ -43,14 +43,20 @@ const ProfilePage = () => {
         setSaving(true);
         setMessage(null);
         try {
+            const rawCuit = String(profile.cuit || '').trim().slice(0, 20);
+            const rawPhone = String(profile.telefono || '').trim().slice(0, 30);
+            const cleanDigitsCuit = rawCuit.replace(/\D/g, '').slice(0, 11);
+            const phoneDigits = rawPhone.replace(/\D/g, '');
             const safeProfilePayload = {
                 nombre: String(profile.nombre || '').trim().slice(0, 120),
-                cuit: String(profile.cuit || '').trim().slice(0, 20),
+                cuit: rawCuit,
+                cuitClean: cleanDigitsCuit,
                 actividad: String(profile.actividad || '').trim().slice(0, 150),
                 categoriaTributaria: ['Monotributo', 'Responsable Inscripto', 'Exento', 'Sociedad'].includes(profile.categoriaTributaria)
                     ? profile.categoriaTributaria
                     : 'Monotributo',
-                telefono: String(profile.telefono || '').trim().slice(0, 30)
+                telefono: rawPhone,
+                phoneTail8: phoneDigits.length >= 8 ? phoneDigits.slice(-8) : ''
             };
             await updateDoc(doc(db, 'users', user.uid), safeProfilePayload);
             setMessage({ type: 'success', text: 'Perfil actualizado con éxito.' });

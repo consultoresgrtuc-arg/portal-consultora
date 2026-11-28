@@ -181,6 +181,35 @@ export const checkSuspiciousDate = (dateVal) => {
 /** Normaliza un CUIT eliminando guiones y caracteres no numéricos. */
 export const cleanCuit = (c) => (c ? String(c).replace(/\D/g, '') : '');
 
+/** Extrae los últimos 8 dígitos numéricos de un teléfono para indexación O(1) en Firestore. */
+export const extractPhoneTail8 = (phone) => {
+    const digits = phone ? String(phone).replace(/\D/g, '') : '';
+    return digits.length >= 8 ? digits.slice(-8) : '';
+};
+
+/** Sanitiza nombres de archivo para Firebase Storage previniendo Path Traversal y caracteres peligrosos. */
+export const sanitizeStorageFileName = (rawName, fallback = 'archivo') => {
+    const base = String(rawName || fallback).trim();
+    return base
+        .replace(/[^a-zA-Z0-9._-]/g, '_')
+        .replace(/\.{2,}/g, '_')
+        .slice(0, 120) || fallback;
+};
+
+/** Valida que un archivo a subir cumpla el límite de 10 MB y no posea extensión activa/peligrosa. */
+export const validateSafeUploadFile = (file, maxBytes = 10 * 1024 * 1024) => {
+    if (!file) return { valid: false, reason: 'Archivo no seleccionado.' };
+    if (file.size > maxBytes) {
+        return { valid: false, reason: 'El archivo supera el límite máximo permitido de 10 MB.' };
+    }
+    const lowerName = String(file.name || '').toLowerCase();
+    const blockedExt = /\.(exe|dll|msi|sh|bash|js|mjs|cjs|php|html|htm|svg|svgz|xml|bat|vbs|cmd|ps1|py|rb|pl|cgi|jar|scr|com)$/i;
+    if (blockedExt.test(lowerName) || (file.type && file.type.startsWith('video/'))) {
+        return { valid: false, reason: 'Formato de archivo bloqueado por políticas de seguridad.' };
+    }
+    return { valid: true };
+};
+
 /** Valida que una URL de vista previa tenga un protocolo seguro permitido. */
 export const getSafePreviewUrl = (url) => {
     if (!url || typeof url !== 'string') return '';

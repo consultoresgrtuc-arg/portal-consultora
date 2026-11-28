@@ -2,12 +2,14 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { db } from '../../firebase';
 import { 
   doc, 
+  getDoc,
+  setDoc,
   updateDoc, 
   collection, 
   getDocs, 
-  addDoc, 
   Timestamp,
-  query 
+  query,
+  where
 } from 'firebase/firestore';
 import Icon from '../Common/Icon';
 
@@ -89,51 +91,95 @@ const LinkClientModal = ({ targetUser, tercerosList = [], adminUid, onClose, onS
             });
 
             // 2. Actualizar el perfil del usuario autenticado
+            const resolvedCuit = selectedTercero.cuit || targetUser.cuit || '';
+            const resolvedPhone = selectedTercero.telefono || targetUser.telefono || '';
+            const cleanDigitsCuit = String(resolvedCuit).replace(/\D/g, '').slice(0, 11);
+            const phoneDigits = String(resolvedPhone).replace(/\D/g, '');
+
             const userUpdatePayload = {
                 terceroId: selectedTerceroId,
                 clienteNombre: selectedTercero.nombre,
-                cuit: selectedTercero.cuit || targetUser.cuit || '',
-                telefono: selectedTercero.telefono || targetUser.telefono || '',
+                cuit: resolvedCuit,
+                cuitClean: cleanDigitsCuit,
+                telefono: resolvedPhone,
+                phoneTail8: phoneDigits.length >= 8 ? phoneDigits.slice(-8) : '',
                 isLinkedToStudio: true
             };
             await updateDoc(doc(db, 'users', targetUser.id), userUpdatePayload);
 
-            // 3. Sincronizar historial si está activado
-            if (syncHistory) {
-                setStatusMessage('Sincronizando operaciones contables históricas...');
-                // A. Copiar operaciones previas guardadas bajo el terceroId hacia el UID del usuario
-                try {
-                    const opsSnap = await getDocs(collection(db, 'users', selectedTerceroId, 'operations'));
-                    if (!opsSnap.empty) {
-                        for (const opDoc of opsSnap.docs) {
-                            const opData = opDoc.data();
-                            await addDoc(collection(db, 'users', targetUser.id, 'operations'), {
-                                ...opData,
-                                syncedFromTercero: true
-                            });
+            // 3. Sincronizar historial de forma integral e idempotente si está activado
+            if (syncHistory && selectedTerceroId !== targetUser.id) {
+                setStatusMessage('Sincronizando historial contable y financiero...');
+                // A. Migrar de forma idempotente (conservando doc.id para evitar duplicados) todas las subcolecciones operativas
+                const subcollectionsToMigrate = [
+                    'operations',
+                    'cheques',
+                    'facturasVenta',
+                    'facturasCompra',
+                    'pagosRecibidos',
+                    'pagosRealizados',
+                    'cashflow_items'
+                ];
+
+                for (const subcolName of subcollectionsToMigrate) {
+                    try {
+                        const subSnap = await getDocs(collection(db, 'users', selectedTerceroId, subcolName));
+                        if (!subSnap.empty) {
+                            for (const oldDoc of subSnap.docs) {
+                                await setDoc(
+                                    doc(db, 'users', targetUser.id, subcolName, oldDoc.id),
+                                    {
+                                        ...oldDoc.data(),
+                                        syncedFromTercero: true,
+                                        sourceTerceroId: selectedTerceroId
+                                    },
+                                    { merge: true }
+                                );
+                            }
                         }
+                    } catch (subErr) {
+                        console.warn(`Aviso al migrar ${subcolName} desde tercero:`, subErr);
                     }
-                } catch (opsErr) {
-                    console.warn("Aviso al migrar operaciones desde tercero:", opsErr);
                 }
 
-                // B. Reasignar comprobantes de facturación previos que correspondan al CUIT del cliente
+                // A.2 Migrar configuración financiera inicial si el usuario destino aún no posee una propia
+                try {
+                    const targetCfgRef = doc(db, 'users', targetUser.id, 'settings', 'finance_config');
+                    const targetCfgSnap = await getDoc(targetCfgRef);
+                    if (!targetCfgSnap.exists()) {
+                        const srcCfgSnap = await getDoc(doc(db, 'users', selectedTerceroId, 'settings', 'finance_config'));
+                        if (srcCfgSnap.exists()) {
+                            await setDoc(targetCfgRef, { ...srcCfgSnap.data(), syncedFromTercero: true }, { merge: true });
+                        }
+                    }
+                } catch (cfgErr) {
+                    console.warn("Aviso al migrar finance_config desde tercero:", cfgErr);
+                }
+
+                // B. Reasignar comprobantes de facturación previos acotando consulta en servidor
                 setStatusMessage('Asignando comprobantes de facturación...');
                 try {
-                    const normCuit = (selectedTercero.cuit || '').replace(/\D/g, '');
-                    if (normCuit && normCuit.length >= 10) {
-                        const bSnap = await getDocs(collection(db, 'billing_requests'));
+                    const normCuit = cleanDigitsCuit;
+                    const candidateUserIds = Array.from(
+                        new Set(['unassigned', selectedTerceroId, adminUid].filter(Boolean))
+                    );
+                    if (normCuit && normCuit.length >= 10 && candidateUserIds.length > 0) {
+                        const bQuery = query(
+                            collection(db, 'billing_requests'),
+                            where('userId', 'in', candidateUserIds)
+                        );
+                        const bSnap = await getDocs(bQuery);
                         for (const bDoc of bSnap.docs) {
                             const bData = bDoc.data();
                             const bEmisor = (bData.aiData?.cuit_emisor || bData.manualData?.cuitEmisor || '').replace(/\D/g, '');
                             const bReceptor = (bData.aiData?.cuit_receptor || bData.manualData?.cuitReceptor || bData.manualData?.cuitCliente || '').replace(/\D/g, '');
                             
-                            const match = bEmisor === normCuit || bReceptor === normCuit;
-                            if (match && (!bData.userId || bData.userId === adminUid || bData.userId === 'unassigned' || bData.userId === selectedTerceroId)) {
+                            const match = bEmisor === normCuit || bReceptor === normCuit || bData.userId === selectedTerceroId;
+                            if (match) {
                                 await updateDoc(bDoc.ref, {
                                     userId: targetUser.id,
                                     userName: selectedTercero.nombre || targetUser.nombre || targetUser.email,
-                                    userCuit: selectedTercero.cuit || ''
+                                    userCuit: resolvedCuit
                                 });
                             }
                         }

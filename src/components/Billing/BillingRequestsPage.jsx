@@ -37,6 +37,8 @@ import {
     parseLocalDate,
     checkSuspiciousDate,
     cleanCuit,
+    sanitizeStorageFileName,
+    validateSafeUploadFile,
     formatCurrency
 } from '../../utils/billingUtils';
 
@@ -113,11 +115,15 @@ const BillingRequestsPage = ({ navigate }) => {
         }
         setCreatingTerceroCuit(cNorm);
         try {
+            const rawPhone = String(clientData.phone || clientData.telefono || '').trim();
+            const phoneDigits = rawPhone.replace(/\D/g, '');
             const dataToSave = {
                 nombre: (clientData.name || clientData.nombre || 'Nuevo Cliente').trim(),
                 cuit: clientData.cuit || '',
+                cuitClean: cNorm.slice(0, 11),
                 email: clientData.email || '',
-                telefono: clientData.phone || clientData.telefono || '',
+                telefono: rawPhone,
+                phoneTail8: phoneDigits.length >= 8 ? phoneDigits.slice(-8) : '',
                 tipo: 'Cliente',
                 createdAt: Timestamp.now()
             };
@@ -1302,8 +1308,13 @@ const BillingRequestsPage = ({ navigate }) => {
                     });
 
                     try {
-                        // 1. Subir a Storage con reintento automático
-                        const fileRef = ref(storage, `billing_requests/${user.uid}/${Date.now()}_${item.file.name}`);
+                        const validation = validateSafeUploadFile(item.file);
+                        if (!validation.valid) {
+                            throw new Error(validation.reason);
+                        }
+                        const safeUploadName = sanitizeStorageFileName(item.file.name, 'comprobante');
+                        // 1. Subir a Storage con reintento automático y nombre sanitizado
+                        const fileRef = ref(storage, `billing_requests/${user.uid}/${Date.now()}_${safeUploadName}`);
                         const url = await uploadFileWithRetry(fileRef, item.file);
 
                         // 2. Crear documento individual en Firestore (disparará la Cloud Function analyzeBillingRequest)
@@ -1741,8 +1752,15 @@ const BillingRequestsPage = ({ navigate }) => {
         try { 
             let url = null;
             if (fileToUpload) {
+                const validation = validateSafeUploadFile(fileToUpload);
+                if (!validation.valid) {
+                    alert(validation.reason);
+                    setUploading(false);
+                    return;
+                }
+                const safeInvoiceName = sanitizeStorageFileName(fileToUpload.name, 'factura');
                 const folder = isVenta ? 'billing_invoices' : 'expense_invoices';
-                const fileRef = ref(storage, `${folder}/${req.userId}/${Date.now()}_${fileToUpload.name}`); 
+                const fileRef = ref(storage, `${folder}/${req.userId}/${Date.now()}_${safeInvoiceName}`); 
                 await uploadBytes(fileRef, fileToUpload); 
                 url = await getDownloadURL(fileRef); 
             }

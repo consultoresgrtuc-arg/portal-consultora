@@ -28,10 +28,15 @@ const TerceroModal = ({ tercero, targetUid, onClose }) => {
         setIsSubmitting(true);
         setError('');
         
+        const cleanDigitsCuit = String(formData.cuit || '').replace(/\D/g, '').slice(0, 11);
+        const phoneDigits = String(formData.telefono || '').replace(/\D/g, '');
         const dataToSave = {
             ...formData,
             nombre: formData.nombre.trim(),
             cuit: formData.cuit.trim(),
+            cuitClean: cleanDigitsCuit,
+            telefono: String(formData.telefono || '').trim(),
+            phoneTail8: phoneDigits.length >= 8 ? phoneDigits.slice(-8) : ''
         };
 
         try {
