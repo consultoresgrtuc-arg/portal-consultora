@@ -121,7 +121,7 @@ const BillingRequestsPage = ({ navigate }) => {
                 nombre: (clientData.name || clientData.nombre || 'Nuevo Cliente').trim(),
                 cuit: clientData.cuit || '',
                 cuitClean: cNorm.slice(0, 11),
-                email: clientData.email || '',
+                email: String(clientData.email || '').trim().toLowerCase(),
                 telefono: rawPhone,
                 phoneTail8: phoneDigits.length >= 8 ? phoneDigits.slice(-8) : '',
                 tipo: 'Cliente',

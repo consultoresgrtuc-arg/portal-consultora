@@ -35,6 +35,7 @@ const TerceroModal = ({ tercero, targetUid, onClose }) => {
             nombre: formData.nombre.trim(),
             cuit: formData.cuit.trim(),
             cuitClean: cleanDigitsCuit,
+            email: String(formData.email || '').trim().toLowerCase(),
             telefono: String(formData.telefono || '').trim(),
             phoneTail8: phoneDigits.length >= 8 ? phoneDigits.slice(-8) : ''
         };
